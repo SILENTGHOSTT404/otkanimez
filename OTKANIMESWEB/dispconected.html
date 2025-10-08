@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dispositivos Conectados</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Roboto', sans-serif;
+      background: #121212;
+      color: #fff;
+    }
+
+    header {
+      padding: 18px;
+      background: #1f1f1f;
+      text-align: center;
+      font-size: 20px;
+      font-weight: bold;
+      border-bottom: 1px solid #292929;
+    }
+
+    .device-list {
+      margin: 20px;
+    }
+
+    .device-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px;
+      background: #1f1f1f;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    .device-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .device-name {
+      font-size: 16px;
+      font-weight: bold;
+    }
+    .device-status {
+      font-size: 13px;
+      color: #bbb;
+    }
+
+    .status-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: gray;
+    }
+    .status-dot.active {
+      background: #00c853;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(0,200,83,0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(0,200,83,0); }
+      100% { box-shadow: 0 0 0 0 rgba(0,200,83,0); }
+    }
+  </style>
+</head>
+<body>
+  <header>📱 Dispositivos Conectados</header>
+
+  <div class="device-list" id="deviceList">
+    <!-- Dispositivos serão carregados aqui -->
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js";
+    import { getFirestore, collection, getDocs, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "SUA_API_KEY",
+      authDomain: "SEU_PROJETO.firebaseapp.com",
+      projectId: "SEU_PROJETO",
+      storageBucket: "SEU_PROJETO.appspot.com",
+      messagingSenderId: "SEU_ID",
+      appId: "SEU_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Detectar dispositivo automaticamente
+    function detectarDispositivo() {
+      const ua = navigator.userAgent.toLowerCase();
+      if (/smart-tv|hbbtv|appletv|googletv|netcast|viera|roku|aquos|dtv|sonydtv|tv/i.test(ua)) return "📺 Smart TV";
+      if (/android/i.test(ua)) return "📱 Android";
+      if (/iphone|ipad|ipod/i.test(ua)) return "📱 iPhone/iPad";
+      if (/windows/i.test(ua)) return "💻 Windows PC";
+      if (/mac/i.test(ua)) return "💻 MacOS";
+      if (/linux/i.test(ua)) return "💻 Linux";
+      return "🌐 Dispositivo desconhecido";
+    }
+
+    async function registrarDispositivo(user) {
+      const deviceName = detectarDispositivo();
+      await setDoc(doc(db, "users", user.uid, "devices", deviceName), {
+        name: deviceName,
+        active: true,
+        lastLogin: serverTimestamp()
+      });
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        // Registrar este dispositivo no login
+        await registrarDispositivo(user);
+
+        const deviceList = document.getElementById("deviceList");
+        deviceList.innerHTML = "Carregando dispositivos...";
+
+        try {
+          const devicesRef = collection(db, "users", user.uid, "devices");
+          const querySnapshot = await getDocs(devicesRef);
+
+          deviceList.innerHTML = "";
+
+          querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const name = data.name || "Dispositivo desconhecido";
+            const active = data.active || false;
+
+            const div = document.createElement("div");
+            div.className = "device-item";
+            div.innerHTML = `
+              <div class="device-info">
+                <span class="device-name">${name}</span>
+                <span class="device-status">${active ? "Conectado agora" : "Offline"}</span>
+              </div>
+              <div class="status-dot ${active ? "active" : ""}"></div>
+            `;
+            deviceList.appendChild(div);
+          });
+
+          if (querySnapshot.empty) {
+            deviceList.innerHTML = "<p>Nenhum dispositivo encontrado.</p>";
+          }
+        } catch (e) {
+          deviceList.innerHTML = "<p>Erro ao carregar dispositivos.</p>";
+        }
+      }
+    });
+  </script>
+</body>
+</html>
